@@ -1,0 +1,8 @@
+
+google-adk
+python-dotenv
+sqlglot
+matplotlib
+pytest
+pytest-asyncio
+aiosqlite
