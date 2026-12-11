@@ -1,4 +1,3 @@
-
 # Ops Insight Agent - Design
 
 ## 1. Example Analyst Questions
