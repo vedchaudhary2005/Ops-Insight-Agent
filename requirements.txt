@@ -6,3 +6,4 @@ matplotlib
 pytest
 pytest-asyncio
 aiosqlite
+litellm
