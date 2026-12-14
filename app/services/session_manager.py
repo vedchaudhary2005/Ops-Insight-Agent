@@ -11,8 +11,11 @@ USER_DIRECTORY: dict[str, str] = {
     "analyst_alice": "analyst",
     "analyst_bob": "analyst",
     "analyst_europe": "analyst",
+    "analyst_1": "analyst",
+    "analyst_2": "analyst",
     "manager_bob": "manager",
     "manager_lead": "manager",
+    "manager_1": "manager",
 }
 
 

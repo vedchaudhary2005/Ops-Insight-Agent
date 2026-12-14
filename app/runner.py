@@ -6,11 +6,26 @@ from google.adk.runners import Runner
 from google.genai import types
 
 from app.agent import create_root_agent
+from app.callbacks.tracing import TRACE_LOG_FILE
 from app.services.session_manager import (
     APP_NAME,
     get_or_create_user_session,
     get_session_service,
 )
+
+
+def _read_latest_trace_for_user(user_id: str) -> dict[str, Any]:
+    if not TRACE_LOG_FILE.exists():
+        return {}
+    lines = TRACE_LOG_FILE.read_text(encoding="utf-8").strip().splitlines()
+    for line in reversed(lines):
+        try:
+            rec = json.loads(line)
+            if rec.get("user_id") == user_id:
+                return rec
+        except json.JSONDecodeError:
+            continue
+    return {}
 
 
 async def run_turn(
@@ -22,7 +37,7 @@ async def run_turn(
 ) -> dict[str, Any]:
     """
     Runs a single user turn against a fresh root_agent + persistent DatabaseSessionService.
-    Includes backoff retry for provider TPM rate limits.
+    Includes automatic retry for transient provider 429/503 errors.
     """
     session_service = get_session_service()
     session = await get_or_create_user_session(
@@ -64,7 +79,7 @@ async def run_turn(
                 session_id=session.id,
             )
             state = dict(updated_session.state) if updated_session else {}
-            trace = state.get("last_trace", {})
+            trace = state.get("last_trace") or _read_latest_trace_for_user(user_id)
 
             return {
                 "user_id": user_id,
@@ -81,9 +96,10 @@ async def run_turn(
         except Exception as exc:
             last_exc = exc
             err_str = str(exc).lower()
-            if ("ratelimit" in err_str or "rate limit" in err_str or "429" in err_str) and attempt < max_retries:
-                wait_sec = 25 * attempt
-                print(f"  [RateLimit] Waiting {wait_sec}s for Groq TPM refill (retry {attempt}/{max_retries})...")
+            transient = ("ratelimit", "rate limit", "429", "503", "unavailable", "overloaded")
+            if any(k in err_str for k in transient) and attempt < max_retries:
+                wait_sec = 10 * attempt
+                print(f"  [TransientAPI] Waiting {wait_sec}s before retry {attempt}/{max_retries}...")
                 await asyncio.sleep(wait_sec)
                 continue
             raise

@@ -45,7 +45,6 @@ def create_answer_pipeline() -> SequentialAgent:
     sql_worker_1 = LlmAgent(
         name="sql_worker_1",
         model=build_adk_model(),
-        include_contents="none",
         description="Executes Q1 via read_only_sql.",
         instruction=(
             "Plan:\n{sub_questions_plan}\n"

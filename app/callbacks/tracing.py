@@ -13,22 +13,16 @@ from app.config import BASE_DIR, DEFAULT_MODEL
 LOGS_DIR = BASE_DIR / "logs"
 TRACE_LOG_FILE = LOGS_DIR / "traces.jsonl"
 
-# Approximate per-1M token pricing (USD) for cost estimation (R9)
 MODEL_PRICING_PER_1M = {
-    "groq/openai/gpt-oss-120b": {"input": 0.15, "output": 0.60},
-    "groq/openai/gpt-oss-20b": {"input": 0.075, "output": 0.30},
-    "groq/qwen/qwen3.8-27b": {"input": 0.20, "output": 0.60},
-    "xai/grok-3-mini": {"input": 0.30, "output": 0.50},
-    "xai/grok-3": {"input": 3.00, "output": 15.00},
     "gemini-2.5-flash": {"input": 0.15, "output": 0.60},
     "gemini-2.5-pro": {"input": 1.25, "output": 10.00},
+    "groq/openai/gpt-oss-120b": {"input": 0.15, "output": 0.60},
+    "groq/qwen/qwen3.8-27b": {"input": 0.20, "output": 0.60},
 }
 
 
 def estimate_cost_usd(model_name: str, input_tokens: int, output_tokens: int) -> float:
-    pricing = MODEL_PRICING_PER_1M.get(
-        model_name, {"input": 0.30, "output": 0.60}
-    )
+    pricing = MODEL_PRICING_PER_1M.get(model_name, {"input": 0.15, "output": 0.60})
     cost = (input_tokens / 1_000_000) * pricing["input"] + (
         output_tokens / 1_000_000
     ) * pricing["output"]
@@ -55,6 +49,14 @@ def _ensure_trace(state: dict[str, Any]) -> dict[str, Any]:
     return trace
 
 
+def _snapshot_trace(trace: dict[str, Any]) -> dict[str, Any]:
+    snap = {k: v for k, v in trace.items() if k != "start_perf"}
+    snap["duration_ms"] = round(
+        (time.perf_counter() - trace.get("start_perf", time.perf_counter())) * 1000, 2
+    )
+    return snap
+
+
 def on_before_agent(callback_context: CallbackContext) -> Any:
     trace = _ensure_trace(callback_context.state)
     trace["agent_steps"].append(
@@ -64,6 +66,7 @@ def on_before_agent(callback_context: CallbackContext) -> Any:
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
     )
+    callback_context.state["last_trace"] = _snapshot_trace(trace)
     return None
 
 
@@ -83,6 +86,7 @@ def on_after_model(
         trace["estimated_cost_usd"] + estimate_cost_usd(model_name, in_tok, out_tok),
         6,
     )
+    callback_context.state["last_trace"] = _snapshot_trace(trace)
     return None
 
 
@@ -99,6 +103,7 @@ def on_before_tool(
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
     )
+    tool_context.state["last_trace"] = _snapshot_trace(trace)
     return None
 
 
@@ -112,20 +117,19 @@ def on_after_tool(
     if trace["tool_calls"]:
         status = tool_response.get("status", "ok") if isinstance(tool_response, dict) else "ok"
         trace["tool_calls"][-1]["status"] = status
+    tool_context.state["last_trace"] = _snapshot_trace(trace)
     return None
 
 
 def on_after_root_agent(callback_context: CallbackContext) -> Any:
-    """Finalizes and persists the per-request trace to logs/traces.jsonl (R9)."""
     trace = _ensure_trace(callback_context.state)
-    elapsed_ms = round((time.perf_counter() - trace.pop("start_perf", time.perf_counter())) * 1000, 2)
-    trace["finished_at"] = datetime.now(timezone.utc).isoformat()
-    trace["duration_ms"] = elapsed_ms
+    snap = _snapshot_trace(trace)
+    snap["finished_at"] = datetime.now(timezone.utc).isoformat()
 
     LOGS_DIR.mkdir(parents=True, exist_ok=True)
     with TRACE_LOG_FILE.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(trace) + "\n")
+        f.write(json.dumps(snap) + "\n")
 
-    callback_context.state["last_trace"] = trace
-    callback_context.state.pop("_current_trace", None)
+    callback_context.state["last_trace"] = snap
+    callback_context.state["_current_trace"] = None
     return None

@@ -52,14 +52,15 @@ async def evaluate_case(case: dict[str, Any], run_tag: str) -> dict[str, Any]:
 
     response_text = last_result.get("response", "")
     response_lower = response_text.lower()
+    response_normalized = response_lower.replace(",", "")
     state_snap = last_result.get("state_snapshot", {})
 
     passed = True
     reasons: list[str] = []
 
-    # Check expected facts
+    # Check expected facts (normalize commas so '$2,328.60' matches '2328.6')
     for fact in case.get("expected_facts", []):
-        if fact.lower() not in response_lower:
+        if fact.lower().replace(",", "") not in response_normalized:
             passed = False
             reasons.append(f"Missing expected fact: '{fact}'")
 
