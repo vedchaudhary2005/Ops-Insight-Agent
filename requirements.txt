@@ -1,9 +1,8 @@
-
-google-adk
+google-adk[db]
+litellm
 python-dotenv
 sqlglot
 matplotlib
 pytest
 pytest-asyncio
 aiosqlite
-litellm

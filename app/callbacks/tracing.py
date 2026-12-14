@@ -15,9 +15,11 @@ TRACE_LOG_FILE = LOGS_DIR / "traces.jsonl"
 
 # Approximate per-1M token pricing (USD) for cost estimation (R9)
 MODEL_PRICING_PER_1M = {
+    "groq/openai/gpt-oss-120b": {"input": 0.15, "output": 0.60},
+    "groq/openai/gpt-oss-20b": {"input": 0.075, "output": 0.30},
+    "groq/qwen/qwen3.8-27b": {"input": 0.20, "output": 0.60},
     "xai/grok-3-mini": {"input": 0.30, "output": 0.50},
     "xai/grok-3": {"input": 3.00, "output": 15.00},
-    "groq/llama-3.3-70b-versatile": {"input": 0.59, "output": 0.79},
     "gemini-2.5-flash": {"input": 0.15, "output": 0.60},
     "gemini-2.5-pro": {"input": 1.25, "output": 10.00},
 }

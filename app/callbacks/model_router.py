@@ -7,9 +7,10 @@ from google.adk.models.llm_request import LlmRequest
 from app.config import DEFAULT_MODEL
 
 ALLOWED_MODELS = {
+    "groq/openai/gpt-oss-120b",
+    "groq/qwen/qwen3.8-27b",
     "xai/grok-3-mini",
     "xai/grok-3",
-    "groq/llama-3.3-70b-versatile",
     "gemini-2.5-flash",
     "gemini-2.5-pro",
 }
@@ -17,13 +18,16 @@ ALLOWED_MODELS = {
 
 def build_adk_model(model_name: str | None = None) -> str | LiteLlm:
     """
-    Returns a native Gemini model string or wraps third-party models (Grok/Groq)
-    in ADK's LiteLlm adapter.
+    Returns a native Gemini model string or wraps third-party models (Groq/Grok)
+    in ADK's LiteLlm adapter with retries.
     """
     chosen = (model_name or DEFAULT_MODEL).strip()
     if chosen.startswith("gemini-"):
         return chosen
-    return LiteLlm(model=chosen)
+    return LiteLlm(
+        model=chosen,
+        num_retries=5,
+    )
 
 
 def resolve_user_model(
@@ -36,11 +40,7 @@ def resolve_user_model(
     """
     preferred = callback_context.state.get("user:model")
     if isinstance(preferred, str) and preferred.strip() in ALLOWED_MODELS:
-        chosen = preferred.strip()
-        # Strip provider prefix if LiteLlm expects raw model id or keep full string
-        llm_request.model = chosen.split("/", 1)[1] if "/" in chosen else chosen
+        llm_request.model = preferred.strip()
     elif not llm_request.model:
-        llm_request.model = (
-            DEFAULT_MODEL.split("/", 1)[1] if "/" in DEFAULT_MODEL else DEFAULT_MODEL
-        )
+        llm_request.model = DEFAULT_MODEL
     return None
